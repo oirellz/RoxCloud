@@ -7,7 +7,7 @@ import {
   getState, setState, resetState, getFilteredFiles, getFilteredFolders 
 } from './state.js';
 import {
-  getCurrentUser, signOut, loadAllData, uploadFile, deleteFile, restoreFile, 
+  getCurrentUser, loadAllData, uploadFile, deleteFile, restoreFile, 
   renameFile, moveFile, getSignedUrl, createFolder, renameFolder, deleteFolder, 
   restoreFolder, toggleStar, getStorageStats, recordRecentOpen
 } from './api.js';
@@ -68,16 +68,6 @@ function setupNavigation() {
       const view = btn.dataset.view;
       switchView(view);
     });
-  });
-
-  // Logout
-  $('logoutBtn').addEventListener('click', async () => {
-    try {
-      await signOut();
-      window.location.href = 'index.html';
-    } catch (error) {
-      showToast('Error saat logout: ' + error.message, 'error');
-    }
   });
 
   // Create folder
@@ -492,7 +482,6 @@ function renderLoadingSkeleton() {
 }
 
 function renderStats() {
-  const state = getState();
   const stats = getStorageStats();
 
   $('fileCount').textContent = stats.totalFiles;
@@ -513,6 +502,26 @@ function renderStats() {
   } else {
     bulkBtn.style.display = 'none';
   }
+}
+
+function getFolderContentsCount(folderId) {
+  const { files, folders, currentView } = getState();
+  const includeDeleted = currentView === 'trash';
+  return {
+    files: files.filter(file =>
+      file.folder_id === folderId && (includeDeleted || !file.is_deleted)
+    ).length,
+    folders: folders.filter(folder =>
+      folder.parent_id === folderId && (includeDeleted || !folder.is_deleted)
+    ).length
+  };
+}
+
+function formatFolderContentsCount(folderId) {
+  const count = getFolderContentsCount(folderId);
+  const fileLabel = `${count.files} file`;
+  const folderLabel = `${count.folders} folder`;
+  return `${fileLabel} · ${folderLabel}`;
 }
 
 function renderContent() {
@@ -554,12 +563,12 @@ function renderListView(container, folders, files) {
     const isSelected = document.querySelector(`.folder-row[data-folder-id="${folder.id}"]`)?.classList.contains('selected');
     html += `
       <div class="folder-row ${isSelected ? 'selected' : ''}" data-folder-id="${folder.id}">
-        <div class="select-checkbox ${isSelected ? 'checked' : ''}" data-folder-id="${folder.id}"></div>
+        <button type="button" class="select-checkbox ${isSelected ? 'checked' : ''}" data-folder-id="${folder.id}" aria-label="Pilih folder ${escapeHtml(folder.name)}" aria-pressed="${isSelected}"></button>
         <div class="file-name">
           <span class="folder-icon">📁</span>
           <div>
             <strong>${escapeHtml(folder.name)}</strong>
-            <small>${getFilteredFiles().filter(f => f.folder_id === folder.id && !f.is_deleted).length} file</small>
+            <small>${formatFolderContentsCount(folder.id)}</small>
           </div>
         </div>
         <span class="muted">—</span>
@@ -576,7 +585,7 @@ function renderListView(container, folders, files) {
     const isSelected = document.querySelector(`.file-row[data-file-id="${file.id}"]`)?.classList.contains('selected');
     html += `
       <div class="file-row ${isSelected ? 'selected' : ''}" data-file-id="${file.id}">
-        <div class="select-checkbox ${isSelected ? 'checked' : ''}" data-file-id="${file.id}"></div>
+        <button type="button" class="select-checkbox ${isSelected ? 'checked' : ''}" data-file-id="${file.id}" aria-label="Pilih file ${escapeHtml(file.file_name)}" aria-pressed="${isSelected}"></button>
         <div class="file-name">
           <span class="file-icon">${getFileIcon(file.mime_type, file.file_name)}</span>
           <div>
@@ -606,11 +615,11 @@ function renderGridView(container, folders, files) {
     const isSelected = document.querySelector(`.file-card[data-folder-id="${folder.id}"]`)?.classList.contains('selected');
     html += `
       <div class="file-card ${isSelected ? 'selected' : ''}" data-folder-id="${folder.id}">
-        <div class="select-checkbox ${isSelected ? 'checked' : ''}" data-folder-id="${folder.id}"></div>
+        <button type="button" class="select-checkbox ${isSelected ? 'checked' : ''}" data-folder-id="${folder.id}" aria-label="Pilih folder ${escapeHtml(folder.name)}" aria-pressed="${isSelected}"></button>
         <button class="file-card-menu" data-folder-id="${folder.id}">⋮</button>
         <div class="file-card-icon">📁</div>
         <div class="file-card-name" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</div>
-        <div class="file-card-meta">${getFilteredFiles().filter(f => f.folder_id === folder.id && !f.is_deleted).length} file</div>
+        <div class="file-card-meta">${formatFolderContentsCount(folder.id)}</div>
       </div>
     `;
   });
@@ -620,7 +629,7 @@ function renderGridView(container, folders, files) {
     const isSelected = document.querySelector(`.file-card[data-file-id="${file.id}"]`)?.classList.contains('selected');
     html += `
       <div class="file-card ${isSelected ? 'selected' : ''}" data-file-id="${file.id}">
-        <div class="select-checkbox ${isSelected ? 'checked' : ''}" data-file-id="${file.id}"></div>
+        <button type="button" class="select-checkbox ${isSelected ? 'checked' : ''}" data-file-id="${file.id}" aria-label="Pilih file ${escapeHtml(file.file_name)}" aria-pressed="${isSelected}"></button>
         <button class="file-card-menu" data-file-id="${file.id}">⋮</button>
         <button class="star-btn ${isStarred ? 'starred' : ''}" data-file-id="${file.id}" style="position: absolute; top: 40px; right: 10px; background: white; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;">★</button>
         <div class="file-card-icon">${getFileIcon(file.mime_type, file.file_name)}</div>
@@ -749,8 +758,9 @@ function attachContentListeners() {
       e.stopPropagation();
       const row = checkbox.closest('.file-row, .file-card, .folder-row');
       if (row) {
-        row.classList.toggle('selected');
-        checkbox.classList.toggle('checked');
+        const isSelected = row.classList.toggle('selected');
+        checkbox.classList.toggle('checked', isSelected);
+        checkbox.setAttribute('aria-pressed', String(isSelected));
         renderStats();
       }
     });

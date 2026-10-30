@@ -55,12 +55,15 @@ export function setupUserMenu() {
 
   userMenuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    userMenu.classList.toggle('hidden');
+    const isExpanded = userMenuBtn.getAttribute('aria-expanded') === 'true';
+    userMenu.classList.toggle('hidden', isExpanded);
+    userMenuBtn.setAttribute('aria-expanded', String(!isExpanded));
   });
 
   document.addEventListener('click', (e) => {
     if (!userMenu.contains(e.target) && e.target !== userMenuBtn) {
       userMenu.classList.add('hidden');
+      userMenuBtn.setAttribute('aria-expanded', 'false');
     }
   });
 

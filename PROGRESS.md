@@ -151,3 +151,8 @@
 - Pengujian interaktif drag-and-drop tetap perlu dilakukan di browser dengan akun Supabase.
 - Tidak ada perubahan database atau SQL migration pada tahap ini.
 
+### Penyempurnaan UI/UX berikutnya
+- [✅] Menghapus tombol logout duplikat dari sidebar; logout tetap tersedia di menu profil.
+- [✅] Memperbaiki seleksi item pada tampilan list dengan kolom checkbox khusus dan dukungan keyboard.
+- [✅] Menampilkan jumlah file dan subfolder di setiap folder.
+- [ ] Verifikasi interaktif seleksi list dan jumlah isi folder dengan data Supabase.

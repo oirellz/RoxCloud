@@ -66,3 +66,13 @@
 .breadcrumb-link.drop-target{background:var(--green2);outline:2px dashed var(--green);outline-offset:2px}
 .file-row[draggable="true"],.file-card[draggable="true"]{cursor:grab}
 .file-row[draggable="true"]:active,.file-card[draggable="true"]:active{cursor:grabbing}
+.file-row,.folder-row{grid-template-columns:24px minmax(0,1fr) 100px 130px 75px}
+.file-row>.select-checkbox,.folder-row>.select-checkbox{position:static;transform:none;justify-self:center}
+.select-checkbox{appearance:none;-webkit-appearance:none;padding:0;display:grid;place-items:center}
+.select-checkbox:focus-visible{outline:3px solid #82bda2;outline-offset:2px}
+.select-checkbox.checked::after{content:'✓';position:static;transform:none;font-size:12px;line-height:1}
+.file-row.selected,.folder-row.selected,.file-card.selected{background:#e6f3ed}
+.folder-row .file-name small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+.file-card-meta{line-height:1.5}
+.user-menu-btn[aria-expanded="true"]{color:var(--green)}
+@media(max-width:800px){.file-row,.folder-row{grid-template-columns:24px minmax(0,1fr) 64px 72px;gap:8px;padding:12px 10px}.file-row .date,.folder-row .date{display:none}}

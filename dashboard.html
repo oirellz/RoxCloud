@@ -1,1 +1,99 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dashboard — CloudSpace</title><link rel="stylesheet" href="css/style.css"></head><body class="app-page"><aside class="sidebar"><a class="brand" href="dashboard.html"><span class="brand-mark">C</span> CloudSpace</a><button id="uploadBtn" class="btn primary upload-btn">＋ Upload file</button><nav id="sidebarNav"><button class="nav-item active" data-view="my-files">▦ <span>My Drive</span></button><button class="nav-item" data-view="starred">★ <span>Starred</span></button><button class="nav-item" data-view="recent">◷ <span>Recent</span></button><button class="nav-item" data-view="trash">⌫ <span>Trash</span></button></nav><div class="sidebar-bottom"><div class="storage-label"><span>Storage</span><strong id="storageText">0 B / 1 GB</strong></div><div class="progress"><i id="storageBar"></i></div><small id="storageInfo">Loading...</small><button id="logoutBtn" class="nav-item logout">↪ <span>Keluar</span></button></div></aside><main class="main-content"><header class="topbar"><div><span class="eyebrow" id="viewLabel">YOUR WORKSPACE</span><h1 id="viewTitle">My Drive</h1></div><div class="user-pill"><span class="avatar" id="avatar">U</span><span id="userEmail">Loading...</span><button id="userMenuBtn" class="user-menu-btn">▼</button></div><div id="userMenu" class="user-menu hidden"><button id="profileBtn" class="user-menu-item">👤 Profil</button><button id="logoutMenuBtn" class="user-menu-item">↪ Keluar</button></div></header><div id="breadcrumbContainer"></div><section class="welcome-row"><div><h2 id="sectionTitle">Ruang penyimpananmu</h2><p class="muted" id="sectionDesc">Semua dokumen tersimpan dan tertata di sini.</p></div><label class="search-box">⌕ <input id="searchInput" placeholder="Cari file..."></label></section><section class="stats-grid"><article class="stat-card"><span>Total file</span><strong id="fileCount">0</strong><small>File tersimpan</small></article><article class="stat-card"><span>Total folder</span><strong id="folderCount">0</strong><small>Folder dibuat</small></article><article class="stat-card"><span>Storage terpakai</span><strong id="usedSize">0 B</strong><small>Dari kuota 1 GB</small></article></section><section class="files-section"><div class="section-heading"><div><h2>Konten</h2><p class="muted" id="contentDesc">File dan folder yang kamu miliki.</p></div><div class="toolbar-actions"><button id="createFolderBtn" class="create-folder-btn">📁 <span>Folder Baru</span></button><button id="bulkDeleteBtn" class="btn danger" style="display:none">🗑 Hapus item</button><select id="filterSelect" aria-label="Filter tipe file"><option value="all">Semua File</option><option value="images">Gambar</option><option value="videos">Video</option><option value="documents">Dokumen</option><option value="archives">Archive</option></select><select id="sortSelect" aria-label="Urutkan file"><option value="newest">Terbaru</option><option value="name">Nama A–Z</option><option value="largest">Ukuran terbesar</option></select><div class="view-toggle"><button data-view-mode="list" class="active" title="List view">☰</button><button data-view-mode="grid" title="Grid view">▦</button></div></div></div><div id="dropZone" class="drop-zone"><strong>＋ Tarik file ke sini untuk upload</strong><span>atau klik tombol Upload file di sidebar</span><input id="fileInput" type="file" hidden multiple></div><div id="contentList" class="file-list"><div class="empty-state">Memuat data...</div></div><p id="message" class="form-message" aria-live="polite"></p></section></main><script type="module" src="js/dashboard.js"></script></body></html>
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dashboard — CloudSpace</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="app-page">
+  <aside class="sidebar">
+    <a class="brand" href="dashboard.html"><span class="brand-mark">C</span> CloudSpace</a>
+    <button id="uploadBtn" class="btn primary upload-btn">＋ Upload file</button>
+    <nav id="sidebarNav">
+      <button class="nav-item active" data-view="my-files">▦ <span>My Drive</span></button>
+      <button class="nav-item" data-view="starred">★ <span>Starred</span></button>
+      <button class="nav-item" data-view="recent">◷ <span>Recent</span></button>
+      <button class="nav-item" data-view="trash">⌫ <span>Trash</span></button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="storage-label"><span>Storage</span><strong id="storageText">0 B / 1 GB</strong></div>
+      <div class="progress"><i id="storageBar"></i></div>
+      <small id="storageInfo">Loading...</small>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <header class="topbar">
+      <div>
+        <span class="eyebrow" id="viewLabel">YOUR WORKSPACE</span>
+        <h1 id="viewTitle">My Drive</h1>
+      </div>
+      <div class="user-pill">
+        <span class="avatar" id="avatar">U</span>
+        <span id="userEmail">Loading...</span>
+        <button id="userMenuBtn" class="user-menu-btn" aria-label="Buka menu profil" aria-expanded="false">▼</button>
+      </div>
+      <div id="userMenu" class="user-menu hidden">
+        <button id="profileBtn" class="user-menu-item">👤 Profil</button>
+        <button id="logoutMenuBtn" class="user-menu-item">↪ Keluar</button>
+      </div>
+    </header>
+
+    <div id="breadcrumbContainer"></div>
+    <section class="welcome-row">
+      <div>
+        <h2 id="sectionTitle">Ruang penyimpananmu</h2>
+        <p class="muted" id="sectionDesc">Semua dokumen tersimpan dan tertata di sini.</p>
+      </div>
+      <label class="search-box">⌕ <input id="searchInput" placeholder="Cari file..."></label>
+    </section>
+
+    <section class="stats-grid">
+      <article class="stat-card"><span>Total file</span><strong id="fileCount">0</strong><small>File tersimpan</small></article>
+      <article class="stat-card"><span>Total folder</span><strong id="folderCount">0</strong><small>Folder dibuat</small></article>
+      <article class="stat-card"><span>Storage terpakai</span><strong id="usedSize">0 B</strong><small>Dari kuota 1 GB</small></article>
+    </section>
+
+    <section class="files-section">
+      <div class="section-heading">
+        <div>
+          <h2>Konten</h2>
+          <p class="muted" id="contentDesc">File dan folder yang kamu miliki.</p>
+        </div>
+        <div class="toolbar-actions">
+          <button id="createFolderBtn" class="create-folder-btn">📁 <span>Folder Baru</span></button>
+          <button id="bulkDeleteBtn" class="btn danger" style="display:none">🗑 Hapus item</button>
+          <select id="filterSelect" aria-label="Filter tipe file">
+            <option value="all">Semua File</option>
+            <option value="images">Gambar</option>
+            <option value="videos">Video</option>
+            <option value="documents">Dokumen</option>
+            <option value="archives">Archive</option>
+          </select>
+          <select id="sortSelect" aria-label="Urutkan file">
+            <option value="newest">Terbaru</option>
+            <option value="name">Nama A–Z</option>
+            <option value="largest">Ukuran terbesar</option>
+          </select>
+          <div class="view-toggle">
+            <button data-view-mode="list" class="active" title="List view">☰</button>
+            <button data-view-mode="grid" title="Grid view">▦</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="dropZone" class="drop-zone">
+        <strong>＋ Tarik file ke sini untuk upload</strong>
+        <span>atau klik tombol Upload file di sidebar</span>
+        <input id="fileInput" type="file" hidden multiple>
+      </div>
+      <div id="contentList" class="file-list">
+        <div class="empty-state">Memuat data...</div>
+      </div>
+      <p id="message" class="form-message" aria-live="polite"></p>
+    </section>
+  </main>
+  <script type="module" src="js/dashboard.js"></script>
+</body>
+</html>
