@@ -333,6 +333,7 @@ export async function loadDashboardStats() {
       .select('file_size', { count: 'exact' })
       .eq('user_id', user.id)
       .eq('is_deleted', false)
+      .order('id', { ascending: true })
       .range(offset, offset + pageSize - 1);
 
     if (error) throw error;
