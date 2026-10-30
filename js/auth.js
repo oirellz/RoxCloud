@@ -1,0 +1,12 @@
+import { supabase, isConfigured } from './supabase.js';
+const $ = id => document.getElementById(id);
+const show = (msg, error=false) => { const el=$('message'); if(el){el.textContent=msg;el.className='form-message'+(error?' error':'');} };
+if(!isConfigured) show('Konfigurasikan URL dan key Supabase di js/supabase.js terlebih dahulu.', true);
+const login=$('loginForm');
+if(login) login.addEventListener('submit',async e=>{e.preventDefault();if(!isConfigured)return;show('Memproses...');const {error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)show(error.message,true);else location.href='dashboard.html';});
+const reg=$('registerForm');
+if(reg) reg.addEventListener('submit',async e=>{e.preventDefault();if(!isConfigured)return;show('Membuat akun...');const {data,error}=await supabase.auth.signUp({email:$('email').value.trim(),password:$('password').value,options:{data:{full_name:$('name').value.trim()},emailRedirectTo:location.origin+'/dashboard.html'}});if(error)show(error.message,true);else if(data.session)location.href='dashboard.html';else show('Akun dibuat. Periksa email untuk konfirmasi sebelum login.');});
+const forgot=$('forgotForm');
+if(forgot) forgot.addEventListener('submit',async e=>{e.preventDefault();if(!isConfigured)return;show('Mengirim link...');const {error}=await supabase.auth.resetPasswordForEmail($('email').value.trim(),{redirectTo:location.origin+'/reset-password.html'});if(error)show(error.message,true);else show('Jika email terdaftar, link reset akan dikirim. Periksa inbox dan folder spam.');});
+const reset=$('resetForm');
+if(reset) reset.addEventListener('submit',async e=>{e.preventDefault();if(!isConfigured)return;show('Menyimpan password...');const {error}=await supabase.auth.updateUser({password:$('password').value});if(error)show(error.message,true);else{show('Password berhasil diperbarui. Mengarahkan ke login...');setTimeout(()=>location.href='index.html',1200);}});
