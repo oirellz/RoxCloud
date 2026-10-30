@@ -9,11 +9,14 @@ import {
 import {
   getCurrentUser, loadAllData, uploadFile, deleteFile, restoreFile, 
   renameFile, moveFile, getSignedUrl, createFolder, renameFolder, deleteFolder, 
-  restoreFolder, toggleStar, getStorageStats, recordRecentOpen
+  restoreFolder, toggleStar, loadDashboardStats, recordRecentOpen
 } from './api.js';
 import { setupUserMenu } from './profile.js';
 
 const $ = id => document.getElementById(id);
+const STORAGE_QUOTA_BYTES = 1024 ** 3;
+let dashboardStats = null;
+let dashboardStatsFailed = false;
 
 // ============ Initialization ============
 
@@ -37,9 +40,11 @@ async function init() {
     // Load all data
     renderLoadingSkeleton();
     await loadAllData();
+    await refreshDashboardStats();
     
     // Setup event listeners
     setupNavigation();
+    setupResponsiveSidebar();
     setupFileOperations();
     setupViewToggle();
     setupSearch();
@@ -53,6 +58,9 @@ async function init() {
     const container = $('contentList');
     if (container) {
       container.innerHTML = '<div class="empty-state with-icon"><div class="icon">⚠️</div><h3>Gagal memuat data</h3><p>Periksa koneksi lalu muat ulang halaman.</p></div>';
+      dashboardStats = null;
+      dashboardStatsFailed = true;
+      renderStats();
     }
     showToast('Error: ' + error.message, 'error');
     console.error(error);
@@ -72,6 +80,58 @@ function setupNavigation() {
 
   // Create folder
   $('createFolderBtn').addEventListener('click', createFolderHandler);
+}
+
+function setupResponsiveSidebar() {
+  const toggle = $('sidebarToggle');
+  const backdrop = $('sidebarBackdrop');
+  const sidebar = document.querySelector('.sidebar');
+  if (!toggle || !backdrop || !sidebar) return;
+
+  const closeSidebar = () => {
+    sidebar.classList.remove('sidebar-open');
+    backdrop.classList.remove('visible');
+    toggle.setAttribute('aria-expanded', 'false');
+  };
+
+  toggle.addEventListener('click', () => {
+    const isOpen = sidebar.classList.toggle('sidebar-open');
+    backdrop.classList.toggle('visible', isOpen);
+    toggle.setAttribute('aria-expanded', String(isOpen));
+  });
+  backdrop.addEventListener('click', closeSidebar);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeSidebar();
+  });
+  document.querySelectorAll('#sidebarNav [data-view]').forEach(button => {
+    button.addEventListener('click', closeSidebar);
+  });
+}
+
+async function refreshDashboardStats() {
+  try {
+    dashboardStats = await loadDashboardStats();
+    dashboardStatsFailed = false;
+    renderStats();
+    return dashboardStats;
+  } catch (error) {
+    dashboardStats = null;
+    dashboardStatsFailed = true;
+    renderStats();
+    showToast('Gagal memuat statistik dashboard: ' + error.message, 'error');
+    console.error(error);
+    return null;
+  }
+}
+
+async function refreshDashboardData() {
+  try {
+    await loadAllData();
+  } catch (error) {
+    await refreshDashboardStats();
+    throw error;
+  }
+  await refreshDashboardStats();
 }
 
 function switchView(view) {
@@ -140,25 +200,47 @@ async function uploadFilesHandler(files) {
   const state = getState();
   if (state.isUploading) return;
 
+  let stats = await refreshDashboardStats();
+  if (!stats) {
+    showToast('Upload dibatalkan karena kuota storage tidak dapat diverifikasi.', 'error');
+    return;
+  }
+
   setState({ isUploading: true });
+  $('uploadBtn').disabled = true;
   let uploaded = 0;
 
-  for (const file of files) {
-    try {
-      await uploadFile(file, state.currentFolderId);
-      uploaded++;
-    } catch (error) {
-      showToast(`${file.name}: ${error.message}`, 'error');
+  try {
+    for (const file of files) {
+      if (file.size > STORAGE_QUOTA_BYTES - stats.usedStorageBytes) {
+        showToast(`${file.name}: ukuran file melebihi sisa kuota storage 1 GB.`, 'error');
+        continue;
+      }
+
+      try {
+        await uploadFile(file, state.currentFolderId);
+        uploaded++;
+        stats.usedStorageBytes += file.size;
+        stats.totalFiles++;
+        dashboardStats = stats;
+        renderStats();
+      } catch (error) {
+        showToast(`${file.name}: ${error.message}`, 'error');
+      }
     }
-  }
 
-  if (uploaded > 0) {
-    showToast(`${uploaded} file berhasil di-upload`, 'success');
-    await loadAllData();
-    render();
+    if (uploaded > 0) {
+      showToast(`${uploaded} file berhasil di-upload`, 'success');
+    }
+    try {
+      await refreshDashboardData();
+    } catch (error) {
+      showToast('Gagal memperbarui dashboard setelah upload: ' + error.message, 'error');
+    }
+  } finally {
+    setState({ isUploading: false });
+    $('uploadBtn').disabled = false;
   }
-
-  setState({ isUploading: false });
 }
 
 async function createFolderHandler() {
@@ -169,7 +251,7 @@ async function createFolderHandler() {
     const state = getState();
     await createFolder(name, state.currentFolderId);
     showToast('Folder berhasil dibuat', 'success');
-    await loadAllData();
+    await refreshDashboardData();
     render();
   } catch (error) {
     showToast('Error: ' + error.message, 'error');
@@ -270,7 +352,7 @@ async function handleFileAction(action, fileId) {
         if (newName && newName !== file.file_name) {
           await renameFile(fileId, newName);
           showToast('File berhasil direname', 'success');
-          await loadAllData();
+          await refreshDashboardData();
           render();
         }
         break;
@@ -284,7 +366,7 @@ async function handleFileAction(action, fileId) {
         if (confirm) {
           await deleteFile(fileId, false);
           showToast('File dipindahkan ke Trash', 'success');
-          await loadAllData();
+          await refreshDashboardData();
           render();
         }
         break;
@@ -292,7 +374,7 @@ async function handleFileAction(action, fileId) {
       case 'restore':
         await restoreFile(fileId);
         showToast('File dipulihkan', 'success');
-        await loadAllData();
+        await refreshDashboardData();
         render();
         break;
 
@@ -301,7 +383,7 @@ async function handleFileAction(action, fileId) {
         if (permConfirm) {
           await deleteFile(fileId, true);
           showToast('File dihapus permanen', 'success');
-          await loadAllData();
+          await refreshDashboardData();
           render();
         }
         break;
@@ -327,7 +409,7 @@ async function handleFolderAction(action, folderId) {
         if (newName && newName !== folder.name) {
           await renameFolder(folderId, newName);
           showToast('Folder berhasil direname', 'success');
-          await loadAllData();
+          await refreshDashboardData();
           render();
         }
         break;
@@ -337,7 +419,7 @@ async function handleFolderAction(action, folderId) {
         if (confirm) {
           await deleteFolder(folderId, false);
           showToast('Folder dipindahkan ke Trash', 'success');
-          await loadAllData();
+          await refreshDashboardData();
           render();
         }
         break;
@@ -345,7 +427,7 @@ async function handleFolderAction(action, folderId) {
       case 'restore':
         await restoreFolder(folderId);
         showToast('Folder dipulihkan', 'success');
-        await loadAllData();
+        await refreshDashboardData();
         render();
         break;
 
@@ -354,7 +436,7 @@ async function handleFolderAction(action, folderId) {
         if (permConfirm) {
           await deleteFolder(folderId, true);
           showToast('Folder dihapus permanen', 'success');
-          await loadAllData();
+          await refreshDashboardData();
           render();
         }
         break;
@@ -399,7 +481,7 @@ async function showMoveDialog(fileId) {
     if (newFolderId !== file.folder_id) {
       await moveFile(fileId, newFolderId);
       showToast('File berhasil dipindahkan', 'success');
-      await loadAllData();
+      await refreshDashboardData();
       render();
     }
   }
@@ -482,16 +564,38 @@ function renderLoadingSkeleton() {
 }
 
 function renderStats() {
-  const stats = getStorageStats();
+  const storageText = $('storageText');
+  const storageInfo = $('storageInfo');
+  const storageBar = $('storageBar');
 
-  $('fileCount').textContent = stats.totalFiles;
-  $('folderCount').textContent = stats.totalFolders;
-  $('usedSize').textContent = stats.usedStorageFormatted;
+  if (!dashboardStats) {
+    $('fileCount').textContent = dashboardStatsFailed ? '—' : '…';
+    $('folderCount').textContent = dashboardStatsFailed ? '—' : '…';
+    storageText.textContent = dashboardStatsFailed ? 'Gagal memuat storage' : 'Memuat...';
+    storageInfo.textContent = dashboardStatsFailed ? 'Periksa koneksi lalu muat ulang.' : 'Memuat penggunaan storage';
+    storageBar.style.width = '0%';
+    storageBar.parentElement.classList.remove('over-quota');
+  } else {
+    $('fileCount').textContent = dashboardStats.totalFiles.toLocaleString('id-ID');
+    $('folderCount').textContent = dashboardStats.totalFolders.toLocaleString('id-ID');
 
-  const percent = (stats.usedStorage / 1073741824) * 100;
-  $('storageBar').style.width = Math.min(100, percent) + '%';
-  $('storageText').textContent = `${stats.usedStorageFormatted} / 1 GB`;
-  $('storageInfo').textContent = `${Math.round(100 - percent)}% tersisa`;
+    const percent = dashboardStats.usedStorageBytes / STORAGE_QUOTA_BYTES * 100;
+    const percentLabel = percent === 0
+      ? '0'
+      : percent < 0.1
+        ? '<0,1'
+        : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(percent);
+    storageText.textContent = `${formatStorageSize(dashboardStats.usedStorageBytes)} / 1 GB`;
+    storageInfo.textContent = percent > 100
+      ? `${percentLabel}% digunakan · kuota terlampaui`
+      : `${percentLabel}% digunakan`;
+    storageBar.style.width = `${Math.min(100, percent)}%`;
+    storageBar.parentElement.classList.toggle('over-quota', percent > 100);
+    storageBar.parentElement.setAttribute('role', 'progressbar');
+    storageBar.parentElement.setAttribute('aria-valuemin', '0');
+    storageBar.parentElement.setAttribute('aria-valuemax', '100');
+    storageBar.parentElement.setAttribute('aria-valuenow', String(Math.min(100, percent)));
+  }
 
   // Bulk selection button
   const selectedCount = document.querySelectorAll('.file-card.selected, .file-row.selected, .folder-row.selected').length;
@@ -502,6 +606,11 @@ function renderStats() {
   } else {
     bulkBtn.style.display = 'none';
   }
+}
+
+function formatStorageSize(bytes) {
+  const megabytes = bytes / (1024 ** 2);
+  return `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(megabytes)} MB`;
 }
 
 function getFolderContentsCount(folderId) {
@@ -700,7 +809,7 @@ function attachContentListeners() {
       try {
         await moveFile(fileId, folderId);
         showToast('File berhasil dipindahkan ke folder', 'success');
-        await loadAllData();
+        await refreshDashboardData();
         render();
       } catch (error) {
         showToast('Gagal memindahkan file: ' + error.message, 'error');
@@ -801,12 +910,12 @@ function attachContentListeners() {
           await deleteFolder(folderId);
         }
         showToast(`${fileIds.length + folderIds.length} item berhasil dihapus`, 'success');
-        await loadAllData();
+        await refreshDashboardData();
         render();
       } catch (error) {
         showToast('Error: ' + error.message, 'error');
         try {
-          await loadAllData();
+          await refreshDashboardData();
           render();
         } catch (refreshError) {
           console.error('Gagal memperbarui konten setelah penghapusan:', refreshError);

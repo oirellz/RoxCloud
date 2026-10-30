@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Dashboard — CloudSpace</title>
+  <title>Dashboard — RoxCloud</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="app-page">
+<body class="app-page dashboard-page">
   <aside class="sidebar">
-    <a class="brand" href="dashboard.html"><span class="brand-mark">C</span> CloudSpace</a>
+    <a class="brand" href="dashboard.html"><span class="brand-mark">RC</span> RoxCloud</a>
     <button id="uploadBtn" class="btn primary upload-btn">＋ Upload file</button>
     <nav id="sidebarNav">
       <button class="nav-item active" data-view="my-files">▦ <span>My Drive</span></button>
@@ -17,14 +17,16 @@
       <button class="nav-item" data-view="trash">⌫ <span>Trash</span></button>
     </nav>
     <div class="sidebar-bottom">
-      <div class="storage-label"><span>Storage</span><strong id="storageText">0 B / 1 GB</strong></div>
-      <div class="progress"><i id="storageBar"></i></div>
-      <small id="storageInfo">Loading...</small>
+      <div class="storage-label"><span>Storage</span><strong id="storageText">Memuat...</strong></div>
+      <div class="progress" aria-label="Penggunaan storage"><i id="storageBar"></i></div>
+      <small id="storageInfo">Memuat penggunaan storage</small>
     </div>
   </aside>
+  <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
 
   <main class="main-content">
     <header class="topbar">
+      <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-label="Buka navigasi" aria-expanded="false">☰</button>
       <div>
         <span class="eyebrow" id="viewLabel">YOUR WORKSPACE</span>
         <h1 id="viewTitle">My Drive</h1>
@@ -42,17 +44,12 @@
 
     <div id="breadcrumbContainer"></div>
     <section class="welcome-row">
-      <div>
-        <h2 id="sectionTitle">Ruang penyimpananmu</h2>
-        <p class="muted" id="sectionDesc">Semua dokumen tersimpan dan tertata di sini.</p>
-      </div>
       <label class="search-box">⌕ <input id="searchInput" placeholder="Cari file..."></label>
     </section>
 
-    <section class="stats-grid">
-      <article class="stat-card"><span>Total file</span><strong id="fileCount">0</strong><small>File tersimpan</small></article>
-      <article class="stat-card"><span>Total folder</span><strong id="folderCount">0</strong><small>Folder dibuat</small></article>
-      <article class="stat-card"><span>Storage terpakai</span><strong id="usedSize">0 B</strong><small>Dari kuota 1 GB</small></article>
+    <section class="stats-grid dashboard-counts">
+      <article class="stat-card"><span>Total file</span><strong id="fileCount">…</strong><small>File tersimpan</small></article>
+      <article class="stat-card"><span>Total folder</span><strong id="folderCount">…</strong><small>Folder dibuat</small></article>
     </section>
 
     <section class="files-section">

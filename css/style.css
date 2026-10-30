@@ -76,3 +76,112 @@
 .file-card-meta{line-height:1.5}
 .user-menu-btn[aria-expanded="true"]{color:var(--green)}
 @media(max-width:800px){.file-row,.folder-row{grid-template-columns:24px minmax(0,1fr) 64px 72px;gap:8px;padding:12px 10px}.file-row .date,.folder-row .date{display:none}}
+
+/* Responsive dashboard layout */
+html,body{max-width:100%;overflow-x:hidden}
+.app-page{min-width:320px}
+.topbar{position:relative;min-width:0}
+.topbar>div:first-of-type{min-width:0}
+.dashboard-page .main-content{width:calc(100% - 248px);min-width:0}
+.stats-grid.dashboard-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.toolbar-actions{flex-wrap:wrap;justify-content:flex-end;min-width:0}
+.toolbar-actions select{max-width:100%}
+.file-name strong,.file-card-name{overflow-wrap:anywhere}
+.file-row>.file-name,.folder-row>.file-name{min-width:0}
+.file-row .file-actions,.folder-row .file-actions{min-width:0}
+.sidebar-toggle{display:none}
+.sidebar-backdrop{display:none}
+.progress.over-quota i{background:#d84545}
+.storage-label strong{max-width:145px;overflow-wrap:anywhere;text-align:right}
+.sidebar-bottom small{line-height:1.45}
+.btn:disabled{opacity:.6;cursor:not-allowed;transform:none}
+.modal-overlay{padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.modal{display:flex;flex-direction:column;width:min(100%,480px);max-height:min(90vh,90dvh);overflow:hidden}
+.modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.modal-footer{position:sticky;bottom:0;background:white;display:flex;gap:10px;padding:14px 24px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.modal-footer .btn{min-height:44px}
+
+@media(max-width:1100px){
+  .main-content{padding:30px 28px}
+  .toolbar-actions{justify-content:flex-start}
+  .stats-grid.dashboard-counts{gap:12px}
+}
+
+@media(max-width:900px){
+  .sidebar{z-index:31;width:min(300px,85vw);padding:24px 20px;transform:translateX(-105%);transition:transform .22s ease;box-shadow:var(--shadow)}
+  .sidebar.sidebar-open{transform:translateX(0)}
+  .sidebar .brand{font-size:20px;justify-content:flex-start;margin:0 0 28px 5px}
+  .sidebar .brand-mark{width:38px;height:38px}
+  .sidebar .upload-btn{font-size:14px;padding:14px}
+  .sidebar .upload-btn:first-letter{font-size:inherit}
+  .sidebar nav{gap:7px}
+  .sidebar .nav-item{justify-content:flex-start;font-size:14px;padding:12px 13px}
+  .sidebar .nav-item span,.sidebar .storage-label,.sidebar-bottom small,.sidebar-bottom .progress{display:flex}
+  .sidebar-bottom small{display:block}
+  .sidebar .storage-label{display:flex}
+  .sidebar-backdrop.visible{display:block;position:fixed;inset:0;background:rgba(16,30,23,.4);z-index:30}
+  .dashboard-page .main-content{width:100%;margin-left:0;padding:24px clamp(20px,4vw,36px)}
+  .sidebar-toggle{display:inline-grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--green);font-size:20px;cursor:pointer}
+  .topbar{justify-content:flex-start;gap:14px}
+  .topbar>div:first-of-type{flex:1}
+  .user-pill{margin-left:auto}
+  .user-pill #userEmail{display:block}
+  .welcome-row{margin-top:28px}
+}
+
+@media(max-width:600px){
+  .main-content{padding:18px 14px}
+  .topbar{gap:10px}
+  .topbar h1{font-size:24px;letter-spacing:-.8px}
+  .eyebrow{font-size:9px;letter-spacing:1.2px}
+  .user-pill{gap:6px}
+  .user-pill #userEmail{display:none}
+  .user-menu{top:48px;right:0}
+  .welcome-row{margin:22px 0 16px}
+  .search-box{min-width:0;width:100%}
+  .stats-grid.dashboard-counts{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .stat-card{padding:15px 13px}
+  .stat-card strong{font-size:24px}
+  .files-section{margin-top:26px}
+  .section-heading{display:grid;gap:14px}
+  .toolbar-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+  .toolbar-actions>*{min-width:0;width:100%}
+  .toolbar-actions .create-folder-btn{justify-content:center;padding:11px 8px}
+  .toolbar-actions .create-folder-btn span{display:inline}
+  .toolbar-actions select{font-size:12px;padding:10px 8px}
+  .toolbar-actions .view-toggle{width:max-content}
+  .drop-zone{padding:20px 12px}
+  .file-list{overflow:visible;background:transparent;border:0}
+  .file-row,.folder-row{grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"select name actions" "select size actions";gap:5px 9px;padding:12px;margin-bottom:8px;background:white;border:1px solid var(--line);border-radius:12px}
+  .file-row>.select-checkbox,.folder-row>.select-checkbox{grid-area:select;align-self:center}
+  .file-row>.file-name,.folder-row>.file-name{grid-area:name}
+  .file-row>.muted:not(.date),.folder-row>.muted:not(.date){grid-area:size}
+  .folder-row>.muted:not(.date){display:none}
+  .file-row>.date,.folder-row>.date{display:none}
+  .file-row>.file-actions,.folder-row>.file-actions{grid-area:actions;align-self:center}
+  .file-row .file-actions,.folder-row .file-actions{gap:5px}
+  .file-actions button{min-width:36px;min-height:36px;padding:7px}
+  .folder-row .file-name small{max-width:180px;white-space:normal}
+  .file-name strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .file-row .muted{font-size:11px}
+  .file-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0}
+  .file-card{min-width:0;padding:14px 10px}
+  .file-card-menu{opacity:1}
+  .file-card .select-checkbox{top:10px;left:10px}
+  .modal-overlay{align-items:flex-end;padding:8px}
+  .modal{width:100%;max-height:92vh;max-height:92dvh;border-radius:16px 16px 10px 10px}
+  .modal-header{padding:18px 18px 14px}
+  .modal-body{padding:18px}
+  .modal-footer{padding:12px 18px calc(12px + env(safe-area-inset-bottom))}
+}
+
+@media(max-width:380px){
+  .main-content{padding-inline:10px}
+  .sidebar-toggle{width:38px;height:38px;flex-basis:38px}
+  .topbar h1{font-size:21px}
+  .stats-grid.dashboard-counts{gap:8px}
+  .stat-card{padding:13px 10px}
+  .toolbar-actions{gap:6px}
+  .toolbar-actions .create-folder-btn{font-size:12px}
+  .folder-row .file-name small{max-width:140px}
+}

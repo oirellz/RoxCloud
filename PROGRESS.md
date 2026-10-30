@@ -134,7 +134,7 @@
 
 ## 🐛 Known Issues - FIXED:
 - [✅] Grid view dot button tidak berfungsi - Fixed: use `showFileMenu()` instead of `showFolderMenu()`
-- [✅] Preview docx tidak support - Known limitation: browser preview tidak support docx
+- [✅] Preview Office documents (termasuk DOCX) via Office Online Viewer
 - [✅] 2 tombol logout - Fixed: consolidated into user menu dropdown
 
 ## 📝 To Do Next Phase:
@@ -156,3 +156,15 @@
 - [✅] Memperbaiki seleksi item pada tampilan list dengan kolom checkbox khusus dan dukungan keyboard.
 - [✅] Menampilkan jumlah file dan subfolder di setiap folder.
 - [ ] Verifikasi interaktif seleksi list dan jumlah isi folder dengan data Supabase.
+
+## Responsivitas & statistik storage
+- [✅] Sidebar drawer di tablet/mobile; menu, upload, dan informasi storage tetap tersedia.
+- [✅] Layout toolbar, statistik, daftar file, dan modal menyesuaikan viewport kecil.
+- [✅] Statistik file/folder dihitung langsung dengan query Supabase terfilter user dan mengecualikan Trash.
+- [✅] Storage dijumlahkan dari metadata `file_size` secara paginasi, tanpa bergantung pada data halaman yang sedang tampil.
+- [✅] Kartu Storage di dashboard dihapus; pemakaian dan progres kuota 1 GB hanya ditampilkan di sidebar.
+- [✅] Upload ditolak sebelum dikirim jika file melebihi sisa kuota.
+- [✅] Query pengambilan file dan folder di UI dashboard memakai filter `user_id` eksplisit.
+- [✅] Uji layout statis pada viewport 1920, 1440, 1366, 1280, 1024, 768, 480, 390, dan 360 px; tidak ada horizontal overflow.
+- [ ] Pengujian upload, statistik Supabase, kuota, dan isolasi lintas akun membutuhkan sesi Supabase aktif dan belum dijalankan pada perubahan ini.
+- Tidak ada perubahan schema, data, RLS policy, atau SQL migration.

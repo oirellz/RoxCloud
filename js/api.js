@@ -1,8 +1,8 @@
 // API operations for CloudSpace
 
-import { supabase, isConfigured } from './supabase.js';
-import { getState, setState, getFilteredFiles, getFilteredFolders } from './state.js';
-import { showToast, formatSize } from './ui-utils.js';
+import { supabase } from './supabase.js';
+import { getState, setState } from './state.js';
+import { showToast } from './ui-utils.js';
 
 // ============ Auth ============
 
@@ -19,9 +19,13 @@ export async function signOut() {
 // ============ Files ============
 
 export async function fetchFiles() {
+  const user = getState().currentUser;
+  if (!user) throw new Error('Tidak terautentikasi');
+
   const { data, error } = await supabase
     .from('files')
     .select('*')
+    .eq('user_id', user.id)
     .order('created_at', { ascending: false });
   
   if (error) throw error;
@@ -144,9 +148,13 @@ export async function getSignedUrl(filePath, expiresIn = 60) {
 // ============ Folders ============
 
 export async function fetchFolders() {
+  const user = getState().currentUser;
+  if (!user) throw new Error('Tidak terautentikasi');
+
   const { data, error } = await supabase
     .from('folders')
     .select('*')
+    .eq('user_id', user.id)
     .order('created_at', { ascending: false });
   
   if (error) throw error;
@@ -309,19 +317,59 @@ export async function recordRecentOpen(fileId) {
 
 // ============ Stats ============
 
-export async function getStorageStats() {
-  const state = getState();
-  const files = state.files.filter(f => !f.is_deleted);
-  
-  const totalFiles = files.length;
-  const totalFolders = state.folders.filter(f => !f.is_deleted).length;
-  const usedStorage = files.reduce((sum, f) => sum + (f.file_size || 0), 0);
-  
+export async function loadDashboardStats() {
+  const user = getState().currentUser;
+  if (!user) throw new Error('Tidak terautentikasi');
+
+  const pageSize = 1000;
+  let totalFiles = 0;
+  let usedStorageBytes = 0;
+  let offset = 0;
+  let expectedFileCount = null;
+
+  while (expectedFileCount === null || offset < expectedFileCount) {
+    const { data, error, count } = await supabase
+      .from('files')
+      .select('file_size', { count: 'exact' })
+      .eq('user_id', user.id)
+      .eq('is_deleted', false)
+      .range(offset, offset + pageSize - 1);
+
+    if (error) throw error;
+    if (expectedFileCount === null) {
+      if (count === null) throw new Error('Jumlah file tidak dapat dihitung');
+      expectedFileCount = count;
+      totalFiles = expectedFileCount;
+    }
+
+    const rows = data || [];
+    for (const file of rows) {
+      const fileSize = Number(file.file_size);
+      if (!Number.isFinite(fileSize) || fileSize < 0) {
+        throw new Error('Metadata ukuran file tidak valid');
+      }
+      usedStorageBytes += fileSize;
+    }
+
+    if (rows.length === 0 && offset < expectedFileCount) {
+      throw new Error('Data statistik file tidak lengkap');
+    }
+    offset += rows.length;
+  }
+
+  const { count: totalFolders, error: folderError } = await supabase
+    .from('folders')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', user.id)
+    .eq('is_deleted', false);
+
+  if (folderError) throw folderError;
+  if (totalFolders === null) throw new Error('Jumlah folder tidak dapat dihitung');
+
   return {
     totalFiles,
     totalFolders,
-    usedStorage,
-    usedStorageFormatted: formatSize(usedStorage)
+    usedStorageBytes
   };
 }
 
