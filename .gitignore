@@ -42,3 +42,20 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Vercel local configuration
+.vercel/
+
+# Supabase local configuration
+.supabase/
+supabase/.temp/
+supabase/.branches/
+
+# Local credentials
+credentials.json
+secrets.json
+
+# Local archives
+*.zip
+*.rar
+*.7z
