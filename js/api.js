@@ -18,28 +18,41 @@ export async function signOut() {
 
 // ============ Files ============
 
-export async function fetchFiles() {
-  const user = getState().currentUser;
-  if (!user) throw new Error('Tidak terautentikasi');
+export const STORAGE_QUOTA_BYTES = 1024 ** 3;
 
-  const { data, error } = await supabase
-    .from('files')
-    .select('*')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false });
-  
+export async function fetchUploadLimit() {
+  const { data, error } = await supabase.rpc('upload_limit_bytes');
   if (error) throw error;
-  return data || [];
+  if (!Number.isSafeInteger(data) || data <= 0) throw new Error('Batas upload tidak tersedia');
+  return data;
 }
 
-export async function uploadFile(file, folderId = null, onProgress = null) {
+async function fetchOwnedRows(table, columns = '*') {
+  const user = getState().currentUser;
+  if (!user) throw new Error('Tidak terautentikasi');
+  const rows = [];
+  while (true) {
+    const { data, error, count } = await supabase.from(table)
+      .select(columns, { count: 'exact' }).eq('user_id', user.id)
+      .order('id').range(rows.length, rows.length + 999);
+    if (error) throw error;
+    rows.push(...data);
+    if (count !== null && rows.length >= count) return rows;
+    if (!data.length) throw new Error('Data tidak lengkap');
+  }
+}
+
+export const fetchFiles = () => fetchOwnedRows('files');
+export const fetchFolders = () => fetchOwnedRows('folders');
+
+export async function uploadFile(file, folderId, limit) {
   const user = getState().currentUser;
   if (!user) throw new Error('Tidak terautentikasi');
   
-  if (file.size > 50 * 1024 * 1024) {
-    throw new Error(`${file.name}: maksimal 50 MB`);
+  if (!Number.isSafeInteger(limit) || file.size > limit) {
+    throw new Error('Ukuran file melebihi batas upload');
   }
-  
+
   const safe = file.name.replace(/[^\w.() -]/g, '_');
   const path = `${user.id}/${crypto.randomUUID()}-${safe}`;
   
@@ -74,44 +87,29 @@ export async function uploadFile(file, folderId = null, onProgress = null) {
   return data;
 }
 
-export async function deleteFile(fileId, permanent = false) {
-  const state = getState();
-  const file = state.files.find(f => f.id === fileId);
-  if (!file) throw new Error('File tidak ditemukan');
-  
-  if (permanent) {
-    // Delete from storage
-    const { error: storageError } = await supabase.storage
-      .from('user-files')
-      .remove([file.file_path]);
-    
-    if (storageError) throw storageError;
-    
-    // Delete from database
-    const { error: dbError } = await supabase
-      .from('files')
-      .delete()
-      .eq('id', fileId);
-    
-    if (dbError) throw dbError;
-  } else {
-    // Move to trash
-    const { error } = await supabase
-      .from('files')
-      .update({ is_deleted: true, deleted_at: new Date().toISOString() })
-      .eq('id', fileId);
-    
+export async function changeTrash(kind, id, action) {
+  async function request(operation) {
+    const { data, error } = await supabase.rpc('change_trash', {
+      item_kind: kind, item_id: id, operation
+    });
     if (error) throw error;
+    return data;
   }
-}
 
-export async function restoreFile(fileId) {
-  const { error } = await supabase
-    .from('files')
-    .update({ is_deleted: false, deleted_at: null })
-    .eq('id', fileId);
-  
-  if (error) throw error;
+  if (action === 'permanent-delete') {
+    const paths = await request('prepare');
+    const prefix = getState().currentUser.id + '/';
+    if (!Array.isArray(paths) || paths.some(path => !path.startsWith(prefix))) {
+      throw new Error('Lokasi file tidak valid');
+    }
+    for (let i = 0; i < paths.length; i += 100) {
+      const { error } = await supabase.storage.from('user-files').remove(paths.slice(i, i + 100));
+      if (error) throw error;
+    }
+    // Empty Storage responses can also mean a retry. The database verifies absence.
+    action = 'finish';
+  }
+  if (await request(action) !== true) throw new Error('Operasi tidak terkonfirmasi');
 }
 
 export async function renameFile(fileId, newName) {
@@ -147,20 +145,6 @@ export async function getSignedUrl(filePath, expiresIn = 60) {
 
 // ============ Folders ============
 
-export async function fetchFolders() {
-  const user = getState().currentUser;
-  if (!user) throw new Error('Tidak terautentikasi');
-
-  const { data, error } = await supabase
-    .from('folders')
-    .select('*')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false });
-  
-  if (error) throw error;
-  return data || [];
-}
-
 export async function createFolder(name, parentId = null) {
   const user = getState().currentUser;
   if (!user) throw new Error('Tidak terautentikasi');
@@ -188,69 +172,11 @@ export async function renameFolder(folderId, newName) {
   if (error) throw error;
 }
 
-export async function deleteFolder(folderId, permanent = false) {
-  if (permanent) {
-    // First, delete all files in the folder
-    const state = getState();
-    const filesInFolder = state.files.filter(f => f.folder_id === folderId);
-    
-    for (const file of filesInFolder) {
-      await deleteFile(file.id, true);
-    }
-    
-    // Then delete subfolders recursively
-    const subfolders = state.folders.filter(f => f.parent_id === folderId);
-    for (const subfolder of subfolders) {
-      await deleteFolder(subfolder.id, true);
-    }
-    
-    // Finally delete the folder itself
-    const { error } = await supabase
-      .from('folders')
-      .delete()
-      .eq('id', folderId);
-    
-    if (error) throw error;
-  } else {
-    // Move to trash
-    const { error } = await supabase
-      .from('folders')
-      .update({ is_deleted: true, deleted_at: new Date().toISOString() })
-      .eq('id', folderId);
-    
-    if (error) throw error;
-    
-    // Also mark files inside as deleted
-    const state = getState();
-    const filesInFolder = state.files.filter(f => f.folder_id === folderId);
-    for (const file of filesInFolder) {
-      await deleteFile(file.id, false);
-    }
-  }
-}
-
-export async function restoreFolder(folderId) {
-  const { error } = await supabase
-    .from('folders')
-    .update({ is_deleted: false, deleted_at: null })
-    .eq('id', folderId);
-  
-  if (error) throw error;
-}
-
 // ============ Starred ============
 
 export async function fetchStarredFiles() {
-  const user = getState().currentUser;
-  if (!user) return [];
-  
-  const { data, error } = await supabase
-    .from('starred_files')
-    .select('file_id')
-    .eq('user_id', user.id);
-  
-  if (error) throw error;
-  return data.map(s => s.file_id);
+  const rows = await fetchOwnedRows('starred_files', 'file_id');
+  return rows.map(row => row.file_id);
 }
 
 export async function toggleStar(fileId) {
@@ -265,7 +191,7 @@ export async function toggleStar(fileId) {
       .from('starred_files')
       .delete()
       .eq('user_id', user.id)
-      .eq('file_id', fileId);
+      .eq('file_id', fileId).select('file_id').single();
     
     if (error) throw error;
     return false;

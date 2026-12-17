@@ -1,17 +1,18 @@
 // Profile management functionality
 
 import { supabase } from './supabase.js';
-import { showToast, showModal, promptInput } from './ui-utils.js';
+import { showToast, promptInput } from './ui-utils.js';
 
 export async function getUserProfile() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const { data: profile } = await supabase
+  const { data: profile, error } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', user.id)
-    .single();
+    .maybeSingle();
+  if (error) throw error;
 
   return {
     ...user,
@@ -25,15 +26,12 @@ export async function updateProfile(fullName) {
 
   const { error } = await supabase
     .from('profiles')
-    .upsert({
-      id: user.id,
-      full_name: fullName,
-      updated_at: new Date().toISOString()
-    }, {
-      onConflict: 'id'
-    });
+    .update({ full_name: fullName })
+    .eq('id', user.id).select('id').single();
 
   if (error) throw error;
+
+  renderAccount(user, fullName);
 
   // Update user metadata
   const { error: authError } = await supabase.auth.updateUser({
@@ -43,6 +41,20 @@ export async function updateProfile(fullName) {
   if (authError) throw authError;
 
   return true;
+}
+
+function accountName(user, profileName) {
+  const metadata = user.user_metadata?.full_name;
+  return profileName?.trim() || (typeof metadata === 'string' && metadata.trim()) || user.email?.split('@')[0] || '—';
+}
+
+export function renderAccount(user, profileName) {
+  const name = accountName(user, profileName);
+  const parts = name.split(/\s+/);
+  const initials = parts.length > 1 ? [parts[0], parts.at(-1)] : parts;
+  document.getElementById('avatar').textContent = initials.map(word => Array.from(word)[0]).join('').toUpperCase();
+  document.getElementById('userName').textContent = name;
+  document.getElementById('userEmail').textContent = user.email || '';
 }
 
 export function setupUserMenu() {
@@ -87,19 +99,13 @@ export function setupUserMenu() {
         const fullName = await promptInput(
           'Profil Anda',
           'Nama lengkap:',
-          user.user_metadata?.full_name || user.email?.split('@')[0] || '',
+          accountName(user, user.profile?.full_name),
           'Nama Anda'
         );
 
         if (fullName !== null) {
           await updateProfile(fullName);
           showToast('Profil berhasil diperbarui', 'success');
-          
-          // Update avatar
-          const avatar = document.getElementById('avatar');
-          if (avatar) {
-            avatar.textContent = fullName.slice(0, 1).toUpperCase();
-          }
         }
       } catch (error) {
         showToast('Error: ' + error.message, 'error');

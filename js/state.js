@@ -1,3 +1,4 @@
+import { getFileTypeCategory } from './ui-utils.js';
 // State manager for CloudSpace app
 
 const state = {
@@ -48,7 +49,7 @@ export function resetState() {
 }
 
 export function getFilteredFiles() {
-  let files = state.files;
+  let files = state.files.filter(file => state.currentView === 'trash' || !file.is_deleted);
   
   // Filter by view
   if (state.currentView === 'starred') {
@@ -78,34 +79,13 @@ export function getFilteredFiles() {
     files = files.filter(f => f.file_name.toLowerCase().includes(query));
   }
   
-  // Filter by file type - import getFileTypeCategory from ui-utils
   if (state.filterType !== 'all') {
-    files = files.filter(f => {
-      const ext = f.file_name.split('.').pop().toLowerCase();
-      const mime = (f.mime_type || '').toLowerCase();
-      
-      switch (state.filterType) {
-        case 'images':
-          return mime.startsWith('image/');
-        case 'videos':
-          return mime.startsWith('video/');
-        case 'documents':
-          return mime === 'application/pdf' || 
-                 mime.includes('word') || 
-                 mime.includes('document') ||
-                 mime.includes('sheet') ||
-                 mime.includes('presentation') ||
-                 ext === 'pdf' || ext === 'doc' || ext === 'docx' ||
-                 ext === 'xls' || ext === 'xlsx' || ext === 'ppt' || ext === 'pptx' || ext === 'txt';
-        case 'archives':
-          return mime.includes('zip') || mime.includes('rar') || mime.includes('7z') || mime.includes('gzip') ||
-                 ext === 'zip' || ext === 'rar' || ext === '7z' || ext === 'gz' || ext === 'tar';
-        default:
-          return true;
-      }
+    files = files.filter(file => {
+      const category = getFileTypeCategory(file.mime_type, file.file_name);
+      return category === state.filterType || (state.filterType === 'documents' && category === 'pdf');
     });
   }
-  
+
   // Sort files
   switch (state.sortBy) {
     case 'name':
@@ -123,7 +103,8 @@ export function getFilteredFiles() {
 }
 
 export function getFilteredFolders() {
-  let folders = state.folders;
+  if (state.filterType !== 'all') return [];
+  let folders = state.folders.filter(folder => folder.name.toLowerCase().includes(state.searchQuery.toLowerCase()));
   
   // Filter by view
   if (state.currentView === 'starred') {

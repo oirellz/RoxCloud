@@ -166,19 +166,15 @@ export function showActionMenu(items, x, y) {
     
     // Adjust position if menu goes off-screen
     const rect = menu.getBoundingClientRect();
-    if (rect.right > window.innerWidth) {
-      menu.style.left = (x - rect.width) + 'px';
-    }
-    if (rect.bottom > window.innerHeight) {
-      menu.style.top = (y - rect.height) + 'px';
-    }
+    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - rect.width - 4)) + 'px';
+    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - rect.height - 4)) + 'px';
   });
 }
 
 export function escapeHtml(str) {
   const div = document.createElement('div');
   div.textContent = str;
-  return div.innerHTML;
+  return div.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
 export function formatSize(bytes) {
@@ -225,11 +221,12 @@ export function getFileTypeCategory(mimeType, fileName) {
   const type = (mimeType || '').toLowerCase();
   const file = (fileName || '').toLowerCase();
   
-  if (type.startsWith('image/')) return 'images';
-  if (type.startsWith('video/')) return 'videos';
-  if (type.startsWith('audio/')) return 'audios';
-  if (type === 'application/pdf' || type.includes('word') || type.includes('sheet') || type.includes('presentation') || file.match(/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|txt)$/)) return 'documents';
-  if (type.includes('zip') || type.includes('rar') || type.includes('7z') || type.includes('gzip') || file.match(/\.(zip|rar|7z|gz|tar)$/)) return 'archives';
-  
+  if (type === 'application/pdf' || /\.pdf$/.test(file)) return 'pdf';
+  if (type.startsWith('image/') || /\.(png|jpe?g|gif|webp|avif|bmp|svg|heic|tiff?)$/.test(file)) return 'images';
+  if (type.startsWith('video/') || /\.(mp4|mkv|mov|avi|webm|m4v|mpeg)$/.test(file)) return 'videos';
+  if (type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/.test(file)) return 'audios';
+  if (/text\/|word|sheet|document|presentation|excel|powerpoint|rtf/.test(type) ||
+      /\.(docx?|xlsx?|pptx?|txt|csv|rtf|odt|ods|odp|md)$/.test(file)) return 'documents';
+  if (/zip|rar|7z|tar|compressed/.test(type) || /\.(zip|rar|7z|gz|tar|xz|bz2|tgz)$/.test(file)) return 'archives';
   return 'other';
 }

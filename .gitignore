@@ -59,3 +59,4 @@ secrets.json
 *.zip
 *.rar
 *.7z
+.agents.md

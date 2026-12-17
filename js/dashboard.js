@@ -1,20 +1,21 @@
-import { supabase, isConfigured } from './supabase.js';
-import { 
-  showToast, showModal, promptInput, confirmDialog, showActionMenu, 
-  escapeHtml, formatSize, formatDate, getFileIcon 
+import { isConfigured } from './supabase.js';
+import {
+  showToast, promptInput, showActionMenu,
+  escapeHtml, formatSize, formatDate, getFileIcon
 } from './ui-utils.js';
-import { 
-  getState, setState, resetState, getFilteredFiles, getFilteredFolders 
+import {
+  getState, setState, getFilteredFiles, getFilteredFolders
 } from './state.js';
 import {
-  getCurrentUser, loadAllData, uploadFile, deleteFile, restoreFile, 
-  renameFile, moveFile, getSignedUrl, createFolder, renameFolder, deleteFolder, 
-  restoreFolder, toggleStar, loadDashboardStats, recordRecentOpen
+  getCurrentUser, loadAllData, uploadFile, fetchUploadLimit, STORAGE_QUOTA_BYTES,
+  renameFile, moveFile, getSignedUrl, createFolder, renameFolder,
+  toggleStar, loadDashboardStats, recordRecentOpen
 } from './api.js';
-import { setupUserMenu } from './profile.js';
+import { setupSelection, updateSelection, clearSelection, runSingle } from './selection.js';
+import { setupUserMenu, getUserProfile, renderAccount } from './profile.js';
 
 const $ = id => document.getElementById(id);
-const STORAGE_QUOTA_BYTES = 1024 ** 3;
+
 let dashboardStats = null;
 let dashboardStatsFailed = false;
 
@@ -34,14 +35,17 @@ async function init() {
     }
 
     setState({ currentUser: user });
-    $('userEmail').textContent = user.email;
-    $('avatar').textContent = (user.user_metadata?.full_name || user.email || 'U').slice(0, 1).toUpperCase();
+    renderAccount(user);
+    getUserProfile().then(account => {
+      if (account?.id === user.id) renderAccount(account, account.profile?.full_name);
+    }).catch(() => showToast('Gagal memuat nama profil', 'error'));
+    refreshUploadLimit();
 
     // Load all data
     renderLoadingSkeleton();
     await loadAllData();
     await refreshDashboardStats();
-    
+
     // Setup event listeners
     setupNavigation();
     setupResponsiveSidebar();
@@ -51,7 +55,8 @@ async function init() {
     setupSort();
     setupFilter();
     setupUserMenu();
-    
+    setupSelection(refreshContent);
+
     // Initial render
     render();
   } catch (error) {
@@ -135,11 +140,12 @@ async function refreshDashboardData() {
 }
 
 function switchView(view) {
+  clearSelection();
   const state = getState();
   state.currentView = view;
   state.currentFolderId = null;
   state.folderPath = [];
-  
+
   setState(state);
 
   // Update UI labels
@@ -172,7 +178,7 @@ function switchView(view) {
 
 function setupFileOperations() {
   $('uploadBtn').addEventListener('click', () => $('fileInput').click());
-  
+
   $('fileInput').addEventListener('change', e => {
     uploadFilesHandler([...e.target.files]);
     e.target.value = '';
@@ -196,47 +202,56 @@ function setupFileOperations() {
   });
 }
 
+async function refreshContent() {
+  await refreshDashboardData();
+  render();
+}
+
+function limitLabel(bytes) {
+  return bytes % (1024 ** 2) === 0 ? (bytes / 1024 ** 2) + ' MB' : bytes.toLocaleString('id-ID') + ' byte';
+}
+
+async function refreshUploadLimit() {
+  try {
+    const limit = await fetchUploadLimit();
+    $('uploadLimit').textContent = 'Maksimal ukuran file: ' + limitLabel(limit) + ' per file';
+    return limit;
+  } catch {
+    $('uploadLimit').textContent = 'Batas upload belum dapat diverifikasi.';
+    return null;
+  }
+}
+
 async function uploadFilesHandler(files) {
   const state = getState();
-  if (state.isUploading) return;
-
-  let stats = await refreshDashboardStats();
-  if (!stats) {
-    showToast('Upload dibatalkan karena kuota storage tidak dapat diverifikasi.', 'error');
-    return;
-  }
-
+  if (!files.length || state.isUploading) return;
   setState({ isUploading: true });
   $('uploadBtn').disabled = true;
+  const failures = [];
   let uploaded = 0;
-
   try {
-    for (const file of files) {
-      if (file.size > STORAGE_QUOTA_BYTES - stats.usedStorageBytes) {
-        showToast(`${file.name}: ukuran file melebihi sisa kuota storage 1 GB.`, 'error');
-        continue;
-      }
-
+    const [limit, stats] = await Promise.all([refreshUploadLimit(), refreshDashboardStats()]);
+    if (!limit || !stats) throw new Error('Upload dibatalkan: batas atau kuota tidak dapat diverifikasi.');
+    const valid = files.filter(file => {
+      if (file.size <= limit) return true;
+      failures.push(file.name + ': melebihi batas ' + limitLabel(limit));
+      return false;
+    });
+    if (valid.reduce((sum, file) => sum + file.size, 0) > STORAGE_QUOTA_BYTES - stats.usedStorageBytes) {
+      throw new Error('Ruang penyimpanan tidak mencukupi. Upload dibatalkan. ' + failures.join('; '));
+    }
+    for (const file of valid) {
       try {
-        await uploadFile(file, state.currentFolderId);
+        await uploadFile(file, state.currentFolderId, limit);
         uploaded++;
-        stats.usedStorageBytes += file.size;
-        stats.totalFiles++;
-        dashboardStats = stats;
-        renderStats();
       } catch (error) {
-        showToast(`${file.name}: ${error.message}`, 'error');
+        failures.push(file.name + ': ' + error.message);
       }
     }
-
-    if (uploaded > 0) {
-      showToast(`${uploaded} file berhasil di-upload`, 'success');
-    }
-    try {
-      await refreshDashboardData();
-    } catch (error) {
-      showToast('Gagal memperbarui dashboard setelah upload: ' + error.message, 'error');
-    }
+    if (uploaded) await refreshContent();
+    showToast(uploaded + ' file berhasil diunggah. ' + failures.join('; '), failures.length ? 'error' : 'success');
+  } catch (error) {
+    showToast(error.message, 'error');
   } finally {
     setState({ isUploading: false });
     $('uploadBtn').disabled = false;
@@ -278,14 +293,14 @@ async function showFileMenu(fileId, event) {
     actions.push({ label: 'Rename', icon: '✎', action: 'rename' });
     actions.push({ label: 'Move', icon: '→', action: 'move' });
     actions.push({ divider: true });
-    actions.push({ label: 'Delete', icon: '⌫', action: 'delete' });
+    actions.push({ label: 'Delete', icon: '⌫', action: 'trash' });
   } else {
-    actions.push({ label: 'Restore', icon: '↶', action: 'restore' });
-    actions.push({ label: 'Delete Permanently', icon: '×', action: 'permanent-delete' });
+    if (!file.purge_pending) actions.push({ label: 'Pulihkan', icon: '↶', action: 'restore' });
+    actions.push({ label: 'Hapus permanen', icon: '×', action: 'permanent-delete' });
   }
 
-  const action = await showActionMenu(actions, event.pageX, event.pageY);
-  
+  const action = await showActionMenu(actions, event.clientX, event.clientY);
+
   if (action) {
     handleFileAction(action, fileId);
   }
@@ -304,14 +319,14 @@ async function showFolderMenu(folderId, event) {
     actions.push({ label: 'Open', icon: '→', action: 'open' });
     actions.push({ label: 'Rename', icon: '✎', action: 'rename' });
     actions.push({ divider: true });
-    actions.push({ label: 'Delete', icon: '⌫', action: 'delete' });
+    actions.push({ label: 'Delete', icon: '⌫', action: 'trash' });
   } else {
-    actions.push({ label: 'Restore', icon: '↶', action: 'restore' });
-    actions.push({ label: 'Delete Permanently', icon: '×', action: 'permanent-delete' });
+    if (!folder.purge_pending) actions.push({ label: 'Pulihkan', icon: '↶', action: 'restore' });
+    actions.push({ label: 'Hapus permanen', icon: '×', action: 'permanent-delete' });
   }
 
-  const action = await showActionMenu(actions, event.pageX, event.pageY);
-  
+  const action = await showActionMenu(actions, event.clientX, event.clientY);
+
   if (action) {
     handleFolderAction(action, folderId);
   }
@@ -358,34 +373,10 @@ async function handleFileAction(action, fileId) {
         break;
 
       case 'move':
-        await showMoveDialog(fileId);
-        break;
-
-      case 'delete':
-        const confirm = await confirmDialog('Hapus File?', `Yakin hapus ${escapeHtml(file.file_name)}?`);
-        if (confirm) {
-          await deleteFile(fileId, false);
-          showToast('File dipindahkan ke Trash', 'success');
-          await refreshDashboardData();
-          render();
-        }
-        break;
-
+      case 'trash':
       case 'restore':
-        await restoreFile(fileId);
-        showToast('File dipulihkan', 'success');
-        await refreshDashboardData();
-        render();
-        break;
-
       case 'permanent-delete':
-        const permConfirm = await confirmDialog('Hapus Permanen?', `File akan dihapus selamanya: ${escapeHtml(file.file_name)}`);
-        if (permConfirm) {
-          await deleteFile(fileId, true);
-          showToast('File dihapus permanen', 'success');
-          await refreshDashboardData();
-          render();
-        }
+        await runSingle(action, 'file', file, refreshContent);
         break;
     }
   } catch (error) {
@@ -414,31 +405,10 @@ async function handleFolderAction(action, folderId) {
         }
         break;
 
-      case 'delete':
-        const confirm = await confirmDialog('Hapus Folder?', `Yakin hapus folder "${escapeHtml(folder.name)}" dan isinya?`);
-        if (confirm) {
-          await deleteFolder(folderId, false);
-          showToast('Folder dipindahkan ke Trash', 'success');
-          await refreshDashboardData();
-          render();
-        }
-        break;
-
+      case 'trash':
       case 'restore':
-        await restoreFolder(folderId);
-        showToast('Folder dipulihkan', 'success');
-        await refreshDashboardData();
-        render();
-        break;
-
       case 'permanent-delete':
-        const permConfirm = await confirmDialog('Hapus Permanen?', `Folder dan semua isinya akan dihapus selamanya`);
-        if (permConfirm) {
-          await deleteFolder(folderId, true);
-          showToast('Folder dihapus permanen', 'success');
-          await refreshDashboardData();
-          render();
-        }
+        await runSingle(action, 'folder', folder, refreshContent);
         break;
     }
   } catch (error) {
@@ -446,48 +416,8 @@ async function handleFolderAction(action, folderId) {
   }
 }
 
-async function showMoveDialog(fileId) {
-  const state = getState();
-  const file = state.files.find(f => f.id === fileId);
-  if (!file) return;
-
-  const content = document.createElement('div');
-  const folders = state.folders.filter(f => !f.is_deleted).map(f => ({
-    id: f.id,
-    name: f.name,
-    level: 0
-  }));
-
-  folders.unshift({ id: null, name: 'Root', level: 0 });
-
-  const select = document.createElement('select');
-  select.className = 'modal-input';
-  folders.forEach(f => {
-    const opt = document.createElement('option');
-    opt.value = f.id || 'null';
-    opt.textContent = (f.level > 0 ? '  '.repeat(f.level) : '') + f.name;
-    select.appendChild(opt);
-  });
-
-  content.appendChild(select);
-
-  const result = await showModal('Pindahkan File', content, [
-    { label: 'Batal', value: false, className: 'btn-secondary' },
-    { label: 'Pindahkan', value: true, className: 'primary' }
-  ]);
-
-  if (result) {
-    const newFolderId = select.value === 'null' ? null : select.value;
-    if (newFolderId !== file.folder_id) {
-      await moveFile(fileId, newFolderId);
-      showToast('File berhasil dipindahkan', 'success');
-      await refreshDashboardData();
-      render();
-    }
-  }
-}
-
 function openFolder(folderId, folderName) {
+  clearSelection();
   const state = getState();
   state.currentFolderId = folderId;
   state.folderPath.push({ id: folderId, name: folderName });
@@ -497,6 +427,7 @@ function openFolder(folderId, folderName) {
 }
 
 function goToFolder(folderId) {
+  clearSelection();
   const state = getState();
   const idx = state.folderPath.findIndex(f => f.id === folderId);
   if (idx >= 0) {
@@ -516,14 +447,14 @@ function goToFolder(folderId) {
 function renderBreadcrumb() {
   const state = getState();
   const container = $('breadcrumbContainer');
-  
+
   if (state.folderPath.length === 0) {
     container.innerHTML = '';
     return;
   }
 
   let html = '<div class="breadcrumb"><button class="breadcrumb-link">📁 Root</button>';
-  
+
   for (const folder of state.folderPath) {
     html += `<span class="breadcrumb-sep">/</span><button class="breadcrumb-link" data-folder-id="${folder.id}">${escapeHtml(folder.name)}</button>`;
   }
@@ -597,15 +528,6 @@ function renderStats() {
     storageBar.parentElement.setAttribute('aria-valuenow', String(Math.min(100, percent)));
   }
 
-  // Bulk selection button
-  const selectedCount = document.querySelectorAll('.file-card.selected, .file-row.selected, .folder-row.selected').length;
-  const bulkBtn = $('bulkDeleteBtn');
-  if (selectedCount > 0) {
-    bulkBtn.textContent = `Hapus ${selectedCount} item`;
-    bulkBtn.style.display = 'inline-flex';
-  } else {
-    bulkBtn.style.display = 'none';
-  }
 }
 
 function formatStorageSize(bytes) {
@@ -651,6 +573,7 @@ function renderContent() {
         : state.currentFolderId !== null
           ? 'Folder ini belum memiliki file atau subfolder.'
           : 'Belum ada file atau folder.';
+    updateSelection(folders, files);
     container.innerHTML = `<div class="empty-state with-icon"><div class="icon">📭</div><h3>${hasFilter ? 'Tidak ditemukan' : 'Kosong'}</h3><p>${message}</p></div>`;
     return;
   }
@@ -661,6 +584,7 @@ function renderContent() {
     renderListView(container, folders, files);
   }
 
+  updateSelection(folders, files);
   // Attach event listeners
   attachContentListeners();
 }
@@ -669,10 +593,9 @@ function renderListView(container, folders, files) {
   let html = '';
 
   folders.forEach(folder => {
-    const isSelected = document.querySelector(`.folder-row[data-folder-id="${folder.id}"]`)?.classList.contains('selected');
     html += `
-      <div class="folder-row ${isSelected ? 'selected' : ''}" data-folder-id="${folder.id}">
-        <button type="button" class="select-checkbox ${isSelected ? 'checked' : ''}" data-folder-id="${folder.id}" aria-label="Pilih folder ${escapeHtml(folder.name)}" aria-pressed="${isSelected}"></button>
+      <div class="folder-row" data-folder-id="${folder.id}">
+        <input type="checkbox" class="select-checkbox" data-folder-id="${folder.id}" aria-label="Pilih folder ${escapeHtml(folder.name)}">
         <div class="file-name">
           <span class="folder-icon">📁</span>
           <div>
@@ -691,10 +614,9 @@ function renderListView(container, folders, files) {
 
   files.forEach(file => {
     const isStarred = getState().starredFileIds.has(file.id);
-    const isSelected = document.querySelector(`.file-row[data-file-id="${file.id}"]`)?.classList.contains('selected');
     html += `
-      <div class="file-row ${isSelected ? 'selected' : ''}" data-file-id="${file.id}">
-        <button type="button" class="select-checkbox ${isSelected ? 'checked' : ''}" data-file-id="${file.id}" aria-label="Pilih file ${escapeHtml(file.file_name)}" aria-pressed="${isSelected}"></button>
+      <div class="file-row" data-file-id="${file.id}">
+        <input type="checkbox" class="select-checkbox" data-file-id="${file.id}" aria-label="Pilih file ${escapeHtml(file.file_name)}">
         <div class="file-name">
           <span class="file-icon">${getFileIcon(file.mime_type, file.file_name)}</span>
           <div>
@@ -705,7 +627,7 @@ function renderListView(container, folders, files) {
         <span class="muted">${formatSize(file.file_size)}</span>
         <span class="muted date">${formatDate(file.created_at)}</span>
         <div class="file-actions">
-          <button class="star-btn ${isStarred ? 'starred' : ''}" data-file-id="${file.id}">★</button>
+        ${file.is_deleted ? '' : `<button class="star-btn ${isStarred ? 'starred' : ''}" data-file-id="${file.id}">★</button>`}
           <button class="file-menu-btn" data-file-id="${file.id}">⋮</button>
         </div>
       </div>
@@ -721,10 +643,9 @@ function renderGridView(container, folders, files) {
   let html = '';
 
   folders.forEach(folder => {
-    const isSelected = document.querySelector(`.file-card[data-folder-id="${folder.id}"]`)?.classList.contains('selected');
     html += `
-      <div class="file-card ${isSelected ? 'selected' : ''}" data-folder-id="${folder.id}">
-        <button type="button" class="select-checkbox ${isSelected ? 'checked' : ''}" data-folder-id="${folder.id}" aria-label="Pilih folder ${escapeHtml(folder.name)}" aria-pressed="${isSelected}"></button>
+      <div class="file-card" data-folder-id="${folder.id}">
+        <input type="checkbox" class="select-checkbox" data-folder-id="${folder.id}" aria-label="Pilih folder ${escapeHtml(folder.name)}">
         <button class="file-card-menu" data-folder-id="${folder.id}">⋮</button>
         <div class="file-card-icon">📁</div>
         <div class="file-card-name" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</div>
@@ -735,12 +656,11 @@ function renderGridView(container, folders, files) {
 
   files.forEach(file => {
     const isStarred = getState().starredFileIds.has(file.id);
-    const isSelected = document.querySelector(`.file-card[data-file-id="${file.id}"]`)?.classList.contains('selected');
     html += `
-      <div class="file-card ${isSelected ? 'selected' : ''}" data-file-id="${file.id}">
-        <button type="button" class="select-checkbox ${isSelected ? 'checked' : ''}" data-file-id="${file.id}" aria-label="Pilih file ${escapeHtml(file.file_name)}" aria-pressed="${isSelected}"></button>
+      <div class="file-card" data-file-id="${file.id}">
+        <input type="checkbox" class="select-checkbox" data-file-id="${file.id}" aria-label="Pilih file ${escapeHtml(file.file_name)}">
         <button class="file-card-menu" data-file-id="${file.id}">⋮</button>
-        <button class="star-btn ${isStarred ? 'starred' : ''}" data-file-id="${file.id}" style="position: absolute; top: 40px; right: 10px; background: white; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;">★</button>
+        ${file.is_deleted ? '' : `<button class="star-btn ${isStarred ? 'starred' : ''}" data-file-id="${file.id}" style="position: absolute; top: 40px; right: 10px; background: white; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;">★</button>`}
         <div class="file-card-icon">${getFileIcon(file.mime_type, file.file_name)}</div>
         <div class="file-card-name" title="${escapeHtml(file.file_name)}">${escapeHtml(file.file_name)}</div>
         <div class="file-card-meta">${formatSize(file.file_size)}</div>
@@ -861,68 +781,6 @@ function attachContentListeners() {
     });
   });
 
-  // Selection checkbox
-  document.querySelectorAll('.select-checkbox').forEach(checkbox => {
-    checkbox.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const row = checkbox.closest('.file-row, .file-card, .folder-row');
-      if (row) {
-        const isSelected = row.classList.toggle('selected');
-        checkbox.classList.toggle('checked', isSelected);
-        checkbox.setAttribute('aria-pressed', String(isSelected));
-        renderStats();
-      }
-    });
-  });
-
-  // Bulk delete button
-  const bulkBtn = $('bulkDeleteBtn');
-  if (bulkBtn && !bulkBtn.dataset.listenerAttached) {
-    bulkBtn.dataset.listenerAttached = 'true';
-    bulkBtn.addEventListener('click', async () => {
-      const selected = document.querySelectorAll('.file-card.selected, .file-row.selected, .folder-row.selected');
-      if (selected.length === 0) return;
-
-      const fileIds = [];
-      const folderIds = [];
-      
-      selected.forEach(el => {
-        const checkbox = el.querySelector('.select-checkbox');
-        if (!checkbox) return;
-        if (checkbox.dataset.fileId) {
-          fileIds.push(checkbox.dataset.fileId);
-        } else if (checkbox.dataset.folderId) {
-          folderIds.push(checkbox.dataset.folderId);
-        }
-      });
-
-      const confirmed = await confirmDialog(
-        'Konfirmasi Hapus',
-        `Apakah Anda yakin ingin menghapus ${fileIds.length + folderIds.length} item?`
-      );
-      if (!confirmed) return;
-
-      try {
-        for (const fileId of fileIds) {
-          await deleteFile(fileId);
-        }
-        for (const folderId of folderIds) {
-          await deleteFolder(folderId);
-        }
-        showToast(`${fileIds.length + folderIds.length} item berhasil dihapus`, 'success');
-        await refreshDashboardData();
-        render();
-      } catch (error) {
-        showToast('Error: ' + error.message, 'error');
-        try {
-          await refreshDashboardData();
-          render();
-        } catch (refreshError) {
-          console.error('Gagal memperbarui konten setelah penghapusan:', refreshError);
-        }
-      }
-    });
-  }
 }
 
 // ============ Search & Filter & Sort ============

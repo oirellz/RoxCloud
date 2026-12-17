@@ -33,7 +33,7 @@
       </div>
       <div class="user-pill">
         <span class="avatar" id="avatar">U</span>
-        <span id="userEmail">Loading...</span>
+        <span class="account-info"><strong id="userName">Memuat...</strong><span id="userEmail"></span></span>
         <button id="userMenuBtn" class="user-menu-btn" aria-label="Buka menu profil" aria-expanded="false">▼</button>
       </div>
       <div id="userMenu" class="user-menu hidden">
@@ -64,7 +64,6 @@
         </div>
         <div class="toolbar-actions">
           <button id="createFolderBtn" class="create-folder-btn">📁 <span>Folder Baru</span></button>
-          <button id="bulkDeleteBtn" class="btn danger" style="display:none">🗑 Hapus item</button>
           <select id="filterSelect" aria-label="Filter tipe file">
             <option value="all">Semua File</option>
             <option value="images">Gambar</option>
@@ -87,7 +86,29 @@
       <div id="dropZone" class="drop-zone">
         <strong>＋ Tarik file ke sini untuk upload</strong>
         <span>atau klik tombol Upload file di sidebar</span>
+        <small id="uploadLimit">Memuat batas upload...</small>
         <input id="fileInput" type="file" hidden multiple>
+      </div>
+      <div class="selection-bar" id="selectionBar" hidden>
+        <label><input type="checkbox" id="selectAll"> Pilih semua</label>
+        <select id="selectType" aria-label="Pilih menurut jenis">
+          <option value="">Pilih jenis</option>
+          <option value="all">Semua item</option>
+          <option value="file">Semua file</option>
+          <option value="folder">Semua folder</option>
+          <option value="documents">Dokumen</option>
+          <option value="pdf">PDF</option>
+          <option value="images">Gambar</option>
+          <option value="videos">Video</option>
+          <option value="audios">Audio</option>
+          <option value="archives">Arsip</option>
+          <option value="other">File lainnya</option>
+        </select>
+        <div id="bulkActions" hidden>
+          <button id="clearSelection" aria-label="Batalkan semua pilihan">✕</button>
+          <strong id="selectionCount" aria-live="polite"></strong>
+          <select id="bulkAction" aria-label="Tindakan untuk pilihan"></select>
+        </div>
       </div>
       <div id="contentList" class="file-list">
         <div class="empty-state">Memuat data...</div>

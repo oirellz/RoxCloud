@@ -59,8 +59,8 @@
 .file-card{position:relative}
 .select-checkbox{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:18px;height:18px;border:2px solid var(--line);border-radius:4px;background:white;cursor:pointer;z-index:10}
 .file-card .select-checkbox{top:10px;transform:none}
-.select-checkbox.checked{background:var(--green);border-color:var(--green)}
-.select-checkbox.checked::after{content:'?';color:white;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:12px;font-weight:bold}
+.select-checkbox:checked{background:var(--green);border-color:var(--green)}
+.select-checkbox:checked::after{content:'?';color:white;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:12px;font-weight:bold}
 .btn.danger{background:#d84545;color:white;display:inline-flex;align-items:center;gap:8px}
 .folder-row.drop-target,.file-card[data-folder-id].drop-target{background:var(--green2);outline:2px dashed var(--green);outline-offset:-3px}
 .breadcrumb-link.drop-target{background:var(--green2);outline:2px dashed var(--green);outline-offset:2px}
@@ -70,7 +70,7 @@
 .file-row>.select-checkbox,.folder-row>.select-checkbox{position:static;transform:none;justify-self:center}
 .select-checkbox{appearance:none;-webkit-appearance:none;padding:0;display:grid;place-items:center}
 .select-checkbox:focus-visible{outline:3px solid #82bda2;outline-offset:2px}
-.select-checkbox.checked::after{content:'✓';position:static;transform:none;font-size:12px;line-height:1}
+.select-checkbox:checked::after{content:'✓';position:static;transform:none;font-size:12px;line-height:1}
 .file-row.selected,.folder-row.selected,.file-card.selected{background:#e6f3ed}
 .folder-row .file-name small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
 .file-card-meta{line-height:1.5}
@@ -185,3 +185,37 @@ html,body{max-width:100%;overflow-x:hidden}
   .toolbar-actions .create-folder-btn{font-size:12px}
   .folder-row .file-name small{max-width:140px}
 }
+
+/* Dashboard identity and selection */
+.user-pill{min-width:0;max-width:48%}
+.user-pill .avatar,.user-menu-btn{flex:none}
+.account-info{display:grid;min-width:0;gap:2px}
+.account-info>*{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.account-info strong{font-size:14px;font-weight:600;color:var(--ink)}
+.user-pill .account-info #userEmail{display:block;color:var(--muted);font-size:12px}
+.selection-bar:not([hidden]),#bulkActions:not([hidden]),.selection-bar label{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.selection-bar{padding:10px 0;font-size:13px;color:var(--green)}
+.selection-bar label{cursor:pointer;min-height:40px}
+.selection-bar input{accent-color:var(--green);width:18px;height:18px;margin:0}
+.selection-bar select,.selection-bar button{font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:9px;min-height:40px;padding:6px 10px;cursor:pointer;max-width:100%}
+#bulkActions{margin-left:auto;background:var(--green2);border-radius:12px;padding:4px}
+#clearSelection{width:40px}
+.operation-progress{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 20px;background:var(--green);color:white;border-radius:12px;z-index:1100}
+.modal-body,.toast{overflow-wrap:anywhere}
+.toast{max-height:45vh;overflow:auto}
+.select-checkbox{margin:0}
+@media(max-width:800px){
+  .select-checkbox{width:24px;height:24px}
+  .selection-bar label{padding:4px}
+  .user-pill{max-width:54%}
+  .account-info strong{font-size:13px}
+  .user-pill .account-info #userEmail{font-size:11px}
+  #bulkActions{width:100%;margin:0}
+  #bulkAction{flex:1;min-width:104px}
+}
+@media(max-width:420px){
+  .topbar .eyebrow{display:none}
+  .topbar h1{font-size:18px}
+  .selection-bar{font-size:12px;gap:4px}
+}
+.action-menu{max-height:calc(100dvh - 8px);overflow:auto}

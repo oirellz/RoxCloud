@@ -34,6 +34,13 @@ The frontend uses HTML, CSS, and Vanilla JavaScript, while Supabase provides aut
 - **Responsive interface:** designed for desktop and mobile browsers.
 - **Private storage:** access controls and temporary signed URLs.
 
+## Dashboard operations
+
+- The account menu uses the profile name, then registration metadata, then the email prefix. Editing the name updates the profile and Auth metadata.
+- The private user-files bucket defaults to 52,428,800 bytes (50 MB). Set an explicit bucket limit no higher than the global Storage limit. The dashboard reads the bucket limit on load and before each batch; it cannot read a lower global cap. Oversized files are skipped. The remaining batch must fit the existing 1 GB active-file quota. This client check is not a reservation across simultaneous sessions. Trash still consumes physical Storage.
+- Select visible items in list or grid mode, or replace the selection by type (PDF is separate from documents). Move and favorite actions require files only. Downloads remain individual. Trash, restore and permanent deletion include nested contents; restoring a child of a trashed folder moves it to Root.
+- Permanent deletion freezes the selected tree, removes stored paths through the Storage API, and verifies object absence before committing metadata deletion. Retry pending items in Trash after an interruption; they cannot be restored. Keep the owner-scoped SELECT, INSERT and DELETE policies from [setup](sql/setup.sql) and RLS enabled. Verify with two disposable accounts before rollout.
+
 ## Tech Stack
 
 | Layer | Technology |
@@ -98,6 +105,7 @@ cd RoxCloud
 
 1. Create a project at [Supabase](https://supabase.com/dashboard).
 2. Open the SQL Editor and execute `sql/setup.sql` in your own project.
+   Then apply [migration 01](sql/migration-01-folder-features.sql) and [migration 02](sql/migration-02-dashboard.sql) in order. Existing projects should run only missing migrations, once, before deploying the frontend. Test on staging first. Migration 02 expects the original foreign key names and rejects cross-owner folder links; inspect any violations rather than deleting user data.
 3. Obtain your Project URL and publishable key (or legacy anon key).
 4. Update the corresponding values in `js/supabase.js`:
 
